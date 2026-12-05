@@ -25,21 +25,30 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "ann.pkl")
 
 # ---------------------------------------------------------------------------
-# EDIT THIS: rename the 10 inputs to match your dataset's real feature names.
+# Input columns (same order as training: X = df[[...]]).
+# "select" fields are categorical columns; each option maps a readable label to
+# the numeric code the model was trained on. EDIT the codes if your encoding
+# differs (e.g. if you used a manual map instead of LabelEncoder).
 # ---------------------------------------------------------------------------
 FEATURES = [
-    {"name": "Feature 1", "default": 0.0},
-    {"name": "Feature 2", "default": 0.0},
-    {"name": "Feature 3", "default": 0.0},
-    {"name": "Feature 4", "default": 0.0},
-    {"name": "Feature 5", "default": 0.0},
-    {"name": "Feature 6", "default": 0.0},
-    {"name": "Feature 7", "default": 0.0},
-    {"name": "Feature 8", "default": 0.0},
-    {"name": "Feature 9", "default": 0.0},
-    {"name": "Feature 10", "default": 0.0},
+    {"name": "Income", "type": "number", "default": 45.0, "min": 0, "step": "any", "hint": "in $1000s"},
+    {"name": "Limit", "type": "number", "default": 4700, "min": 0, "step": "any", "hint": "credit limit"},
+    {"name": "Rating", "type": "number", "default": 350, "min": 0, "step": "any", "hint": "credit rating"},
+    {"name": "Cards", "type": "number", "default": 3, "min": 0, "step": 1, "hint": "number of cards"},
+    {"name": "Age", "type": "number", "default": 55, "min": 0, "step": 1, "hint": "years"},
+    {"name": "Education", "type": "number", "default": 13, "min": 0, "step": 1, "hint": "years of education"},
+    {"name": "Gender", "type": "select", "default": 1,
+     "options": [{"label": "Male", "value": 0}, {"label": "Female", "value": 1}]},
+    {"name": "Student", "type": "select", "default": 0,
+     "options": [{"label": "No", "value": 0}, {"label": "Yes", "value": 1}]},
+    {"name": "Married", "type": "select", "default": 1,
+     "options": [{"label": "No", "value": 0}, {"label": "Yes", "value": 1}]},
+    {"name": "Ethnicity", "type": "select", "default": 2,
+     "options": [{"label": "African American", "value": 0},
+                 {"label": "Asian", "value": 1},
+                 {"label": "Caucasian", "value": 2}]},
 ]
-OUTPUT_LABEL = "Predicted Value"
+OUTPUT_LABEL = "Predicted Balance"
 
 # If you trained with a scaler (e.g. StandardScaler), set these so inputs are
 # scaled the same way as in training. Leave as None if you did not scale.
@@ -145,7 +154,7 @@ PAGE = r"""<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>ANN Predictor</title>
+<title>Credit Balance Predictor</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
 <style>
@@ -194,6 +203,11 @@ header p{color:var(--muted);max-width:560px;margin:0 auto;line-height:1.6}
 .field input{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(8,12,28,.6);
   color:var(--text);font-size:.95rem;outline:none;transition:border-color .25s,box-shadow .25s,transform .25s}
 .field input:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(34,211,238,.15);transform:translateY(-1px)}
+.field select{width:100%;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:rgba(8,12,28,.6);color:var(--text);font-size:.95rem;outline:none;transition:border-color .25s,box-shadow .25s;appearance:none;cursor:pointer;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239aa6c7' stroke-width='2'%3E%3Cpath d='M1 1l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center}
+.field select:focus{border-color:var(--accent);box-shadow:0 0 0 4px rgba(34,211,238,.15)}
+.field select option{background:#121a33;color:var(--text)}
+.field .hint{font-weight:400;opacity:.7}
 .field input.err{border-color:var(--bad);animation:shake .35s}
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .row{display:flex;gap:12px;margin-top:22px;flex-wrap:wrap}
@@ -245,16 +259,16 @@ footer{text-align:center;margin-top:34px;font-size:.8rem;color:var(--muted)}
 <div class="wrap">
   <header>
     <span class="badge"><span class="dot"></span> Model online &middot; Neural Network</span>
-    <h1>ANN Predictor</h1>
-    <p>Enter your input values and let the trained artificial neural network generate an instant prediction.</p>
+    <h1>Credit Balance Predictor</h1>
+    <p>Enter the customer details and the trained neural network will estimate their credit card balance instantly.</p>
   </header>
 
   <div class="grid">
     <section class="card">
       <h2><i></i>Input Features</h2>
       <div class="fields" id="fields"></div>
-      <div class="paste">Or paste all values, comma separated:
-        <input id="bulk" placeholder="e.g. 1.2, 0.5, 3, 4, 5, 6, 7, 8, 9, 10">
+      <div class="paste">Or paste all values (select fields use numeric codes), comma separated:
+        <input id="bulk" placeholder="e.g. 45, 4700, 350, 3, 55, 13, 1, 0, 1, 2">
       </div>
       <div class="row">
         <button class="btn-primary" id="go"><span class="spinner"></span><span id="goText">Predict</span></button>
@@ -290,7 +304,11 @@ const $ = id => document.getElementById(id);
 FEATURES.forEach((f,i)=>{
   const d = document.createElement('div');
   d.className='field'; d.style.animationDelay=(0.25+i*0.05)+'s';
-  d.innerHTML = `<label for="f${i}">${f.name}</label><input type="number" step="any" id="f${i}" value="${f.default}">`;
+  const hint = f.hint ? ` <span class="hint">(${f.hint})</span>` : '';
+  const ctl = f.type === 'select'
+    ? `<select id="f${i}">${f.options.map(o=>`<option value="${o.value}"${o.value===f.default?' selected':''}>${o.label}</option>`).join('')}</select>`
+    : `<input type="number" step="${f.step||'any'}" ${f.min!==undefined?`min="${f.min}"`:''} id="f${i}" value="${f.default}">`;
+  d.innerHTML = `<label for="f${i}">${f.name}${hint}</label>${ctl}`;
   fields.appendChild(d);
 });
 const inputs = () => FEATURES.map((_,i)=>$('f'+i));
@@ -328,8 +346,8 @@ function countUp(el,to){
   const start=performance.now(), dur=900;
   (function tick(t){
     const p=Math.min((t-start)/dur,1), e=1-Math.pow(1-p,3);
-    el.textContent=(to*e).toFixed(4);
-    if(p<1) requestAnimationFrame(tick); else el.textContent=to.toFixed(4);
+    el.textContent='$'+(to*e).toFixed(2);
+    if(p<1) requestAnimationFrame(tick); else el.textContent='$'+to.toFixed(2);
   })(start);
 }
 
